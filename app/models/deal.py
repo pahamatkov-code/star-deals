@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Numeric, DateTime, ForeignKey, Enum, CheckConstraint
+from sqlalchemy import Column, Integer, Numeric, DateTime, ForeignKey, Enum, CheckConstraint, String
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
@@ -16,6 +16,7 @@ class Deal(Base):
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     old_price = Column(Numeric(12, 2), nullable=False)
     new_price = Column(Numeric(12, 2), nullable=False)
+    image_url = Column(String(500), nullable=True) # ДОДАНО ФОТО
     starts_at = Column(DateTime, default=datetime.utcnow)
     expires_at = Column(DateTime, nullable=False)
     status = Column(Enum(DealStatus), default=DealStatus.draft)

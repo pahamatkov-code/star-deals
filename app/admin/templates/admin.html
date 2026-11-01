@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Star Deals - Адмінка</title>
+    <style>
+        body { font-family: sans-serif; background: #121212; color: white; display: flex; justify-content: center; padding-top: 50px; }
+        .card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 400px; }
+        h1 { color: #ff9800; text-align: center; }
+        input, button { width: 100%; padding: 10px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; }
+        input { background: #2c2c2c; color: white; }
+        button { background: #ff9800; color: black; font-weight: bold; cursor: pointer; }
+        button:hover { background: #e68a00; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Додати акцію</h1>
+        <form id="dealForm">
+            <input type="text" id="title" placeholder="Назва товару (напр. Молоко 2.5%)" required>
+            <input type="number" step="0.01" id="old_price" placeholder="Стара ціна (грн)" required>
+            <input type="number" step="0.01" id="new_price" placeholder="Нова ціна (грн)" required>
+            <input type="text" id="image_url" placeholder="Посилання на фото (не обов'язково)">
+            <input type="number" id="days_valid" placeholder="Діє (днів)" value="7" required>
+            <button type="submit">Опублікувати</button>
+        </form>
+        <p id="result" style="text-align: center; margin-top: 20px; color: #4caf50;"></p>
+    </div>
+
+    <script>
+        document.getElementById('dealForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData();
+            formData.append('title', document.getElementById('title').value);
+            formData.append('old_price', document.getElementById('old_price').value);
+            formData.append('new_price', document.getElementById('new_price').value);
+            formData.append('image_url', document.getElementById('image_url').value);
+            formData.append('days_valid', document.getElementById('days_valid').value);
+
+            const response = await fetch('/admin/add_deal', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+            document.getElementById('result').innerText = data.message;
+            document.getElementById('dealForm').reset();
+        });
+    </script>
+</body>
+</html>
