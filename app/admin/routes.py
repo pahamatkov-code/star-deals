@@ -20,16 +20,20 @@ async def add_deal(
     new_price: float = Form(...),
     days_valid: int = Form(...),
     image_url: str = Form(None),
+    category: str = Form("Інше"),
     db: AsyncSession = Depends(get_db)
 ):
+    # 1. Створюємо магазин
     store = Store(name="Авілона")
     db.add(store)
     await db.flush()
 
-    product = Product(name=title, store_id=store.id)
+    # 2. Створюємо товар (додаємо категорію)
+    product = Product(name=title, store_id=store.id, category=category)
     db.add(product)
     await db.flush()
 
+    # 3. Створюємо акцію
     deal = Deal(
         product_id=product.id,
         old_price=old_price,
