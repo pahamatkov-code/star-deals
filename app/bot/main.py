@@ -44,14 +44,37 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             deals = result.scalars().all()
 
+        # Видаляємо старе меню, щоб було красиво
+        await query.message.delete()
+
         if not deals:
-            text = "🔥 Наразі гарячих цін немає. Заходь пізніше!"
+            await query.message.reply_text(
+                "🔥 Наразі гарячих цін немає. Заходь пізніше!",
+                reply_markup=get_back_keyboard()
+            )
         else:
-            text = "🔥 Гарячі ціни:\n\n"
+            await query.message.reply_text("🔥 **Гарячі ціни:**", parse_mode="Markdown")
+            
             for deal in deals:
-                text += f"• {deal.product.name} — {deal.new_price} грн (замість {deal.old_price} грн)\n"
-        
-        await query.edit_message_text(text, reply_markup=get_back_keyboard())
+                # Формуємо текст із закресленою старою ціною
+                text = f"*{deal.product.name}*\nЦіна: *{deal.new_price} грн* (замість ~{deal.old_price} грн~)"
+                
+                # Перевіряємо, чи є посилання на фото
+                if deal.image_url and deal.image_url.startswith("http"):
+                    try:
+                        await query.message.reply_photo(
+                            photo=deal.image_url,
+                            caption=text,
+                            parse_mode="Markdown"
+                        )
+                    except Exception:
+                        # Якщо фото бите - відправляємо просто текст
+                        await query.message.reply_text(text, parse_mode="Markdown")
+                else:
+                    await query.message.reply_text(text, parse_mode="Markdown")
+            
+            # В кінці додаємо кнопку Назад
+            await query.message.reply_text("Обери дію:", reply_markup=get_back_keyboard())
 
     elif query.data == "categories":
         await query.edit_message_text(
