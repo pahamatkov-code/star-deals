@@ -4,31 +4,34 @@
     <meta charset="UTF-8">
     <title>Star Deals - Адмінка</title>
     <style>
-        body { font-family: sans-serif; background: #121212; color: white; display: flex; justify-content: center; padding-top: 50px; }
+        body { font-family: sans-serif; background: #121212; color: white; padding: 20px; display: flex; gap: 20px; flex-wrap: wrap; justify-content: center;}
         .card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 400px; }
-        h1 { color: #ff9800; text-align: center; }
+        .table-card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 600px; }
+        h1 { color: #ff9800; text-align: center; margin-top: 0;}
+        h2 { color: #ff9800; margin-top: 0;}
         input, select, button { width: 100%; padding: 10px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; }
         input, select { background: #2c2c2c; color: white; }
-        button { background: #ff9800; color: black; font-weight: bold; cursor: pointer; }
+        button { background: #ff9800; color: black; font-weight: bold; cursor: pointer; transition: 0.3s;}
         button:hover { background: #e68a00; }
         label { color: #aaa; font-size: 12px; margin-left: 5px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #333; font-size: 14px;}
+        th { color: #ff9800; }
+        .delete-btn { background: #f44336; color: white; padding: 5px 10px; width: auto; margin: 0;}
+        .delete-btn:hover { background: #d32f2f; }
     </style>
 </head>
 <body>
     <div class="card">
         <h1>Додати акцію</h1>
-        <form id="dealForm">
-            <input type="text" id="title" placeholder="Назва товару (напр. Молоко 2.5%)" required>
+        <form action="/admin/add_deal" method="post">
+            <input type="text" name="title" placeholder="Назва товару (напр. Молоко 2.5%)" required>
+            <input type="number" step="0.01" name="old_price" placeholder="Стара ціна (грн)" required>
+            <input type="number" step="0.01" name="new_price" placeholder="Нова ціна (грн)" required>
+            <input type="text" name="image_url" placeholder="Посилання на фото (не обов'язково)">
             
-            <input type="number" step="0.01" id="old_price" placeholder="Стара ціна (грн)" required>
-            
-            <input type="number" step="0.01" id="new_price" placeholder="Нова ціна (грн)" required>
-            
-            <input type="text" id="image_url" placeholder="Посилання на фото (не обов'язково)">
-            
-            <!-- ДОДАНО: Вибір категорії -->
             <label>Оберіть категорію товару:</label>
-            <select id="category">
+            <select name="category">
                 <option value="Молочка">Молочка</option>
                 <option value="М'ясо">М'ясо</option>
                 <option value="Побутова хімія">Побутова хімія</option>
@@ -37,32 +40,42 @@
             </select>
 
             <label>Термін дії акції (днів):</label>
-            <input type="number" id="days_valid" placeholder="Наприклад: 7" value="7" required>
+            <input type="number" name="days_valid" placeholder="Наприклад: 7" value="7" required>
 
             <button type="submit">Опублікувати</button>
         </form>
-        <p id="result" style="text-align: center; margin-top: 20px; color: #4caf50; font-weight: bold;"></p>
     </div>
 
-    <script>
-        document.getElementById('dealForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const formData = new FormData();
-            formData.append('title', document.getElementById('title').value);
-            formData.append('old_price', document.getElementById('old_price').value);
-            formData.append('new_price', document.getElementById('new_price').value);
-            formData.append('image_url', document.getElementById('image_url').value);
-            formData.append('category', document.getElementById('category').value); // <-- ДОДАНО
-            formData.append('days_valid', document.getElementById('days_valid').value);
-
-            const response = await fetch('/admin/add_deal', {
-                method: 'POST',
-                body: formData
-            });
-            const data = await response.json();
-            document.getElementById('result').innerText = data.message;
-            document.getElementById('dealForm').reset();
-        });
-    </script>
+    <div class="table-card">
+        <h2>Активні акції</h2>
+        {% if deals %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Ціна</th>
+                    <th>Діє до</th>
+                    <th>Дія</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for deal in deals %}
+                <tr>
+                    <td>{{ deal.product.name }}</td>
+                    <td>{{ deal.new_price }} грн</td>
+                    <td>{{ deal.expires_at.strftime('%d.%m.%Y') }}</td>
+                    <td>
+                        <form action="/admin/delete_deal/{{ deal.id }}" method="post" style="margin:0;">
+                            <button type="submit" class="delete-btn" onclick="return confirm('Видалити цю акцію?')">Видалити</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p style="color: #888;">Поки що немає жодної акції. Додайте першу зліва.</p>
+        {% endif %}
+    </div>
 </body>
 </html>
