@@ -4,7 +4,12 @@
     <meta charset="UTF-8">
     <title>Star Deals - Адмінка</title>
     <style>
-        body { font-family: sans-serif; background: #121212; color: white; padding: 20px; display: flex; gap: 20px; flex-wrap: wrap; justify-content: center;}
+        body { font-family: sans-serif; background: #121212; color: white; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .nav { display: flex; gap: 20px; margin-bottom: 20px; }
+        .nav a { color: #ff9800; text-decoration: none; font-weight: bold; padding: 10px 20px; border-radius: 6px; background: #2c2c2c; transition: 0.3s; }
+        .nav a:hover { background: #ff9800; color: black; }
+        .nav a.active { background: #ff9800; color: black; }
+        .content { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; width: 100%; }
         .card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 400px; }
         .table-card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 600px; }
         h1 { color: #ff9800; text-align: center; margin-top: 0;}
@@ -22,60 +27,70 @@
     </style>
 </head>
 <body>
-    <div class="card">
-        <h1>Додати акцію</h1>
-        <form action="/admin/add_deal" method="post">
-            <input type="text" name="title" placeholder="Назва товару (напр. Молоко 2.5%)" required>
-            <input type="number" step="0.01" name="old_price" placeholder="Стара ціна (грн)" required>
-            <input type="number" step="0.01" name="new_price" placeholder="Нова ціна (грн)" required>
-            <input type="text" name="image_url" placeholder="Посилання на фото (не обов'язково)">
-            
-            <label>Оберіть категорію товару:</label>
-            <select name="category">
-                <option value="Молочка">Молочка</option>
-                <option value="М'ясо">М'ясо</option>
-                <option value="Побутова хімія">Побутова хімія</option>
-                <option value="Овочі та фрукти">Овочі та фрукти</option>
-                <option value="Інше">Інше</option>
-            </select>
-
-            <label>Термін дії акції (днів):</label>
-            <input type="number" name="days_valid" placeholder="Наприклад: 7" value="7" required>
-
-            <button type="submit">Опублікувати</button>
-        </form>
+    <!-- НАВІГАЦІЯ -->
+    <div class="nav">
+        <a href="/admin" class="active">Акції</a>
+        <a href="/admin/orders">Замовлення</a>
     </div>
 
-    <div class="table-card">
-        <h2>Активні акції</h2>
-        {% if deals %}
-        <table>
-            <thead>
-                <tr>
-                    <th>Товар</th>
-                    <th>Ціна</th>
-                    <th>Діє до</th>
-                    <th>Дія</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for deal in deals %}
-                <tr>
-                    <td>{{ deal.product.name }}</td>
-                    <td>{{ deal.new_price }} грн</td>
-                    <td>{{ deal.expires_at.strftime('%d.%m.%Y') }}</td>
-                    <td>
-                        <form action="/admin/delete_deal/{{ deal.id }}" method="post" style="margin:0;">
-                            <button type="submit" class="delete-btn" onclick="return confirm('Видалити цю акцію?')">Видалити</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p style="color: #888;">Поки що немає жодної акції. Додайте першу зліва.</p>
-        {% endif %}
+    <div class="content">
+        <!-- ЛІВА КАРТКА: ДОДАТИ АКЦІЮ -->
+        <div class="card">
+            <h1>Додати акцію</h1>
+            <form action="/admin/add_deal" method="post">
+                <input type="text" name="title" placeholder="Назва товару (напр. Молоко 2.5%)" required>
+                <input type="number" step="0.01" name="old_price" placeholder="Стара ціна (грн)" required>
+                <input type="number" step="0.01" name="new_price" placeholder="Нова ціна (грн)" required>
+                <input type="text" name="image_url" placeholder="Посилання на фото (не обов'язково)">
+                
+                <label>Оберіть категорію товару:</label>
+                <select name="category">
+                    <option value="Молочка">Молочка</option>
+                    <option value="М'ясо">М'ясо</option>
+                    <option value="Побутова хімія">Побутова хімія</option>
+                    <option value="Овочі та фрукти">Овочі та фрукти</option>
+                    <option value="Інше">Інше</option>
+                </select>
+
+                <label>Термін дії акції (днів):</label>
+                <input type="number" name="days_valid" placeholder="Наприклад: 7" value="7" required>
+
+                <button type="submit">Опублікувати</button>
+            </form>
+        </div>
+
+        <!-- ПРАВА КАРТКА: АКТИВНІ АКЦІЇ -->
+        <div class="table-card">
+            <h2>Активні акції</h2>
+            {% if deals %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Товар</th>
+                        <th>Ціна</th>
+                        <th>Діє до</th>
+                        <th>Дія</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for deal in deals %}
+                    <tr>
+                        <td>{{ deal.product.name }}</td>
+                        <td>{{ deal.new_price }} грн</td>
+                        <td>{{ deal.expires_at.strftime('%d.%m.%Y') }}</td>
+                        <td>
+                            <form action="/admin/delete_deal/{{ deal.id }}" method="post" style="margin:0;">
+                                <button type="submit" class="delete-btn" onclick="return confirm('Видалити цю акцію?')">Видалити</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p style="color: #888;">Поки що немає жодної акції. Додайте першу зліва.</p>
+            {% endif %}
+        </div>
     </div>
 </body>
 </html>
