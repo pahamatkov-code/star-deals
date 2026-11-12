@@ -6,7 +6,7 @@ from sqlalchemy.future import select
 from sqlalchemy import delete
 from sqlalchemy.orm import selectinload
 from app.database import get_db
-from app.models import Product, Deal, Store, DealStatus, CartItem, Order, OrderStatus
+from app.models import Product, Deal, Store, DealStatus, CartItem, Order, OrderItem, OrderStatus
 from datetime import datetime, timedelta
 
 router = APIRouter()
@@ -89,3 +89,13 @@ async def change_order_status(order_id: int, status: str, db: AsyncSession = Dep
             order.status = OrderStatus(status)
             await db.commit()
     return RedirectResponse(url=f"/admin/orders/{order_id}", status_code=303)
+
+# ================= ВИДАЛЕННЯ ЗАМОВЛЕННЯ =================
+@router.post("/admin/orders/{order_id}/delete")
+async def delete_order(order_id: int, db: AsyncSession = Depends(get_db)):
+    # 1. Видаляємо товари замовлення
+    await db.execute(delete(OrderItem).where(OrderItem.order_id == order_id))
+    # 2. Видаляємо саме замовлення
+    await db.execute(delete(Order).where(Order.id == order_id))
+    await db.commit()
+    return RedirectResponse(url="/admin/orders", status_code=303)

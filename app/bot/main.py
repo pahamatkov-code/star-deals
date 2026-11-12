@@ -1,6 +1,6 @@
 import os
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
 from sqlalchemy.future import select
 from sqlalchemy import delete
@@ -34,6 +34,10 @@ def get_categories_keyboard():
         [InlineKeyboardButton("Овочі та фрукти", callback_data="cat_Овочі та фрукти")],
         [InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")],
     ]
+    return InlineKeyboardMarkup(keyboard)
+
+def get_cancel_keyboard():
+    keyboard = [[InlineKeyboardButton("❌ Скасувати", callback_data="cancel_order")]]
     return InlineKeyboardMarkup(keyboard)
 
 # ================= ДОПОМІЖНІ ФУНКЦІЇ =================
@@ -72,6 +76,17 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_id = str(query.from_user.id)
     first_name = query.from_user.first_name
+
+    # === Скасування замовлення (якщо передумав) ===
+    if query.data == "cancel_order":
+        context.user_data.clear()
+        await query.answer("Замовлення скасовано", show_alert=True)
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await query.message.reply_text("Головне меню. Обери дію:", reply_markup=get_main_keyboard())
+        return
 
     # === Кнопка "Купити" (додає в кошик) ===
     if query.data.startswith("buy_"):
@@ -236,8 +251,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         await query.message.reply_text(
-            f"✅ Дякуємо, {first_name}! Ваше замовлення прийнято.\n"
-            f"Менеджер зв'яжеться з вами в Telegram найближчим часом.",
+            f"✅ Дякуємо, {first_name}! Ваше замовлення №{order.id} отримано.\n"
+            f"Воно очікує підтвердження менеджером. Ми повідомимо вас про результат.",
             reply_markup=get_back_keyboard()
         )
 

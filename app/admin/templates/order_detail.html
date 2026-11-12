@@ -70,7 +70,12 @@
             Разом: {{ order.total_amount }} грн
         </div>
 
-        <a href="/admin/orders" class="back-btn">⬅️ Назад до замовлень</a>
+        <div style="margin-top: 20px; display: flex; gap: 10px;">
+            <a href="/admin/orders" class="back-btn" style="margin-top: 0;">⬅️ Назад до замовлень</a>
+            <form action="/admin/orders/{{ order.id }}/delete" method="post" style="margin: 0;">
+                <button type="submit" style="background: #d32f2f; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;" onclick="return confirm('Ви впевнені, що хочете видалити це замовлення?')">🗑 Видалити замовлення</button>
+            </form>
+        </div>
     </div>
 </body>
 </html>
