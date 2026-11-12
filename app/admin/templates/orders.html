@@ -17,6 +17,8 @@
         .status-pending { background: #ff9800; color: black; }
         .status-confirmed { background: #4caf50; color: white; }
         .status-cancelled { background: #f44336; color: white; }
+        .order-link { color: #ff9800; text-decoration: none; font-weight: bold; }
+        .order-link:hover { text-decoration: underline; }
     </style>
 </head>
 <body>
@@ -42,7 +44,8 @@
             <tbody>
                 {% for order in orders %}
                 <tr>
-                    <td>{{ order.id }}</td>
+                    <!-- ОСЬ ТУТ ЗМІНА: номер став клікабельним посиланням -->
+                    <td><a href="/admin/orders/{{ order.id }}" class="order-link">{{ order.id }}</a></td>
                     <td>{{ order.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                     <td>{{ order.customer_name }}</td>
                     <td>{{ order.customer_phone }}</td>
