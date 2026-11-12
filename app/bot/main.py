@@ -36,6 +36,9 @@ def get_categories_keyboard():
     ]
     return InlineKeyboardMarkup(keyboard)
 
+def get_cancel_keyboard():
+    return InlineKeyboardMarkup([[InlineKeyboardButton("❌ Скасувати", callback_data="cancel_order")]])
+
 # ================= ДОПОМІЖНІ ФУНКЦІЇ =================
 def format_deal_text(deal):
     expires_str = deal.expires_at.strftime("%d.%m.%Y")
@@ -71,6 +74,17 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_id = str(query.from_user.id)
+
+    # === Скасування замовлення на будь-якому етапі ===
+    if query.data == "cancel_order":
+        context.user_data.clear()
+        await query.answer("Замовлення скасовано", show_alert=True)
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await query.message.reply_text("Головне меню. Обери дію:", reply_markup=get_main_keyboard())
+        return
 
     # === Кнопка "Купити" (додає в кошик) ===
     if query.data.startswith("buy_"):
@@ -185,8 +199,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         await query.message.reply_text(
-            "✍️ Будь ласка, введіть ваше ім'я (або натисніть Назад, щоб скасувати):",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Скасувати", callback_data="back_to_menu")]])
+            "✍️ Будь ласка, введіть ваше ім'я:",
+            reply_markup=get_cancel_keyboard()
         )
 
     # 7. Очистити кошик
@@ -213,7 +227,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["state"] = "waiting_phone"
         await update.message.reply_text(
             "📞 Тепер введіть ваш номер телефону (наприклад, +380501234567):",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Скасувати", callback_data="back_to_menu")]])
+            reply_markup=get_cancel_keyboard()
         )
         return
 
