@@ -36,9 +36,6 @@ def get_categories_keyboard():
     ]
     return InlineKeyboardMarkup(keyboard)
 
-def get_cancel_keyboard():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("❌ Скасувати", callback_data="cancel_order")]])
-
 # ================= ДОПОМІЖНІ ФУНКЦІЇ =================
 def format_deal_text(deal):
     expires_str = deal.expires_at.strftime("%d.%m.%Y")
@@ -74,17 +71,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_id = str(query.from_user.id)
-
-    # === Скасування замовлення на будь-якому етапі ===
-    if query.data == "cancel_order":
-        context.user_data.clear()
-        await query.answer("Замовлення скасовано", show_alert=True)
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-        await query.message.reply_text("Головне меню. Обери дію:", reply_markup=get_main_keyboard())
-        return
+    first_name = query.from_user.first_name
 
     # === Кнопка "Купити" (додає в кошик) ===
     if query.data.startswith("buy_"):
@@ -109,7 +96,6 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # 1. Повернення в головне меню
     if query.data == "back_to_menu":
-        context.user_data.clear()
         await query.edit_message_text("Головне меню. Обери дію:", reply_markup=get_main_keyboard())
 
     # 2. Гарячі ціни
@@ -191,50 +177,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ]
             await query.message.reply_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
 
-    # 6. Оформити замовлення (початок - запит імені)
+    # 6. Оформити замовлення (АВТОМАТИЧНО!)
     elif query.data == "checkout":
-        context.user_data["state"] = "waiting_name"
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-        await query.message.reply_text(
-            "✍️ Будь ласка, введіть ваше ім'я:",
-            reply_markup=get_cancel_keyboard()
-        )
-
-    # 7. Очистити кошик
-    elif query.data == "clear_cart":
-        async with async_session() as session:
-            await session.execute(delete(CartItem).where(CartItem.user_id == user_id))
-            await session.commit()
-        await query.edit_message_text("🗑 Кошик очищено.", reply_markup=get_back_keyboard())
-
-    # 8. Підписка
-    elif query.data == "subscribe":
-        await query.edit_message_text(
-            "🔔 Ви підписалися на знижки! Тепер будете отримувати сповіщення.",
-            reply_markup=get_back_keyboard()
-        )
-
-# ================= ОБРОБНИК ТЕКСТУ (ДЛЯ ЗАМОВЛЕННЯ) =================
-async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    state = context.user_data.get("state")
-    user_id = str(update.message.from_user.id)
-
-    if state == "waiting_name":
-        context.user_data["customer_name"] = update.message.text
-        context.user_data["state"] = "waiting_phone"
-        await update.message.reply_text(
-            "📞 Тепер введіть ваш номер телефону (наприклад, +380501234567):",
-            reply_markup=get_cancel_keyboard()
-        )
-        return
-
-    if state == "waiting_phone":
-        phone = update.message.text
-        customer_name = context.user_data.get("customer_name")
-
         async with async_session() as session:
             result = await session.execute(
                 select(CartItem).options(selectinload(CartItem.deal).selectinload(Deal.product))
@@ -243,14 +187,13 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cart_items = result.scalars().all()
 
             if not cart_items:
-                await update.message.reply_text("🛒 Ваш кошик порожній.", reply_markup=get_back_keyboard())
-                context.user_data.clear()
+                await query.message.reply_text("🛒 Ваш кошик порожній.", reply_markup=get_back_keyboard())
                 return
 
             total = sum(item.deal.new_price for item in cart_items)
             order = Order(
-                customer_name=customer_name,
-                customer_phone=phone,
+                customer_name=first_name,
+                customer_phone="не вказано (напишіть менеджеру)",
                 telegram_user_id=user_id,
                 total_amount=total,
                 status=OrderStatus.pending
@@ -277,8 +220,8 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if ADMIN_CHAT_ID:
             admin_text = (
                 f"🚨 **НОВЕ ЗАМОВЛЕННЯ №{order.id}**\n\n"
-                f"👤 Покупець: {customer_name}\n"
-                f"📞 Телефон: {phone}\n\n"
+                f"👤 Покупець: {first_name} (@{query.from_user.username or 'немає'})\n"
+                f"📞 Телефон: {order.customer_phone}\n\n"
                 f"🛒 Товари:\n{order_details}\n"
                 f"💰 **Разом: {total} грн**\n\n"
                 f"Статус: очікує підтвердження."
@@ -288,19 +231,35 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             except Exception as e:
                 print(f"Помилка відправки адміну: {e}")
 
-        await update.message.reply_text(
-            "✅ Дякуємо за замовлення!\nМенеджер зв'яжеться з вами найближчим часом для підтвердження.",
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await query.message.reply_text(
+            f"✅ Дякуємо, {first_name}! Ваше замовлення прийнято.\n"
+            f"Менеджер зв'яжеться з вами в Telegram найближчим часом.",
             reply_markup=get_back_keyboard()
         )
-        context.user_data.clear()
-        return
+
+    # 7. Очистити кошик
+    elif query.data == "clear_cart":
+        async with async_session() as session:
+            await session.execute(delete(CartItem).where(CartItem.user_id == user_id))
+            await session.commit()
+        await query.edit_message_text("🗑 Кошик очищено.", reply_markup=get_back_keyboard())
+
+    # 8. Підписка
+    elif query.data == "subscribe":
+        await query.edit_message_text(
+            "🔔 Ви підписалися на знижки! Тепер будете отримувати сповіщення.",
+            reply_markup=get_back_keyboard()
+        )
 
 # ================= ЗАПУСК =================
 def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(button_handler))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     app.run_polling()
 
 if __name__ == "__main__":
