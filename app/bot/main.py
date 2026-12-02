@@ -1,281 +1,446 @@
+import logging
 import os
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+from html import escape
+
 from dotenv import load_dotenv
-from sqlalchemy.future import select
-from sqlalchemy import delete
-from app.database import async_session
-from app.models import Deal, DealStatus, Product, CartItem, Order, OrderItem, OrderStatus
+from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ParseMode
+from telegram.error import TelegramError
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
+
+from app.database import async_session
+from app.models import (
+    CartItem, Deal, DealStatus, Order, OrderItem, OrderStatus, Product, Subscriber
+)
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID")
 
-# ================= КЛАВІАТУРИ =================
+logging.basicConfig(
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    level=logging.INFO,
+)
+logger = logging.getLogger("star_deals.bot")
+
+
+# ------------------------------ КЛАВІАТУРИ ------------------------------
+
 def get_main_keyboard():
-    keyboard = [
+    return InlineKeyboardMarkup([
         [InlineKeyboardButton("🔥 Гарячі ціни", callback_data="hot_deals")],
         [InlineKeyboardButton("📂 Категорії", callback_data="categories")],
         [InlineKeyboardButton("🛒 Мій кошик", callback_data="cart")],
         [InlineKeyboardButton("🔔 Підписатися на знижки", callback_data="subscribe")],
-    ]
-    return InlineKeyboardMarkup(keyboard)
+    ])
+
 
 def get_back_keyboard():
-    keyboard = [[InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")]]
-    return InlineKeyboardMarkup(keyboard)
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ Назад до меню", callback_data="back_to_menu")]
+    ])
+
 
 def get_categories_keyboard():
+    categories = ["Молочка", "М'ясо", "Побутова хімія", "Овочі та фрукти"]
     keyboard = [
-        [InlineKeyboardButton("Молочка", callback_data="cat_Молочка")],
-        [InlineKeyboardButton("М'ясо", callback_data="cat_М'ясо")],
-        [InlineKeyboardButton("Побутова хімія", callback_data="cat_Побутова хімія")],
-        [InlineKeyboardButton("Овочі та фрукти", callback_data="cat_Овочі та фрукти")],
-        [InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")],
+        [InlineKeyboardButton(name, callback_data=f"cat_{name}")]
+        for name in categories
     ]
+    keyboard.append([InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")])
     return InlineKeyboardMarkup(keyboard)
 
-def get_cancel_keyboard():
-    keyboard = [[InlineKeyboardButton("❌ Скасувати", callback_data="cancel_order")]]
-    return InlineKeyboardMarkup(keyboard)
 
-# ================= ДОПОМІЖНІ ФУНКЦІЇ =================
+# ------------------------------ ДОПОМІЖНІ ФУНКЦІЇ ------------------------------
+
 def format_deal_text(deal):
-    expires_str = deal.expires_at.strftime("%d.%m.%Y")
+    product_name = escape(deal.product.name if deal.product else "Товар")
+    new_price = escape(str(deal.new_price))
+    old_price = escape(str(deal.old_price))
+    expiry = deal.expires_at.strftime("%d.%m.%Y") if deal.expires_at else "не вказано"
     return (
-        f"*{deal.product.name}*\n"
-        f"Ціна: *{deal.new_price} грн* (замість ~{deal.old_price} грн~)\n"
-        f"🔥 Діє до: *{expires_str}*"
+        f"<b>{product_name}</b>\n"
+        f"Ціна: <b>{new_price} грн</b> (замість <s>{old_price} грн</s>)\n"
+        f"🔥 Діє до: <b>{escape(expiry)}</b>"
     )
+
 
 async def send_deal(query, deal):
     text = format_deal_text(deal)
-    keyboard = [[InlineKeyboardButton("🛒 Купити", callback_data=f"buy_{deal.id}")]]
-    reply_markup = InlineKeyboardMarkup(keyboard)
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("🛒 Купити", callback_data=f"buy_{deal.id}")
+    ]])
 
-    if deal.image_url and deal.image_url.startswith("http"):
+    if deal.image_url and deal.image_url.startswith(("http://", "https://")):
         try:
             await query.message.reply_photo(
-                photo=deal.image_url, caption=text, parse_mode="Markdown", reply_markup=reply_markup
+                photo=deal.image_url,
+                caption=text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=keyboard,
             )
-        except Exception:
-            await query.message.reply_text(text, parse_mode="Markdown", reply_markup=reply_markup)
-    else:
-        await query.message.reply_text(text, parse_mode="Markdown", reply_markup=reply_markup)
+            return
+        except TelegramError:
+            logger.exception("Не вдалося надіслати фото акції %s", deal.id)
 
-# ================= ХЕНДЛЕРИ =================
+    await query.message.reply_text(
+        text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+    )
+
+
+async def safe_delete_message(message):
+    try:
+        await message.delete()
+    except TelegramError:
+        logger.debug("Не вдалося видалити попереднє повідомлення", exc_info=True)
+
+
+async def notify_admin(context, text):
+    if not ADMIN_CHAT_ID:
+        logger.warning("ADMIN_CHAT_ID не заданий")
+        return
+    try:
+        await context.bot.send_message(
+            chat_id=ADMIN_CHAT_ID, text=text, parse_mode=ParseMode.HTML
+        )
+    except TelegramError:
+        logger.exception("Не вдалося повідомити адміністратора")
+
+
+# ------------------------------ КОМАНДИ ------------------------------
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.message.reply_text(
-        "Вітаю! Я — Star Deals. Ось актуальні знижки магазину:",
-        reply_markup=get_main_keyboard()
-    )
+    if update.message:
+        await update.message.reply_text(
+            "Вітаю! Я — <b>Star Deals</b>.\n"
+            "Переглядай актуальні знижки та оформлюй замовлення.",
+            parse_mode=ParseMode.HTML,
+            reply_markup=get_main_keyboard(),
+        )
+
+
+# ------------------------------ ПІДПИСКА ------------------------------
+
+async def save_subscription(telegram_user_id: str) -> bool:
+    """Зберігає підписку. True означає, що користувач уже був активним."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(Subscriber).where(
+                Subscriber.telegram_user_id == telegram_user_id
+            )
+        )
+        subscriber = result.scalars().first()
+
+        if subscriber:
+            was_active = bool(subscriber.is_active)
+            subscriber.is_active = True
+        else:
+            was_active = False
+            session.add(Subscriber(
+                telegram_user_id=telegram_user_id,
+                is_active=True,
+            ))
+
+        await session.commit()
+        return was_active
+
+
+# ------------------------------ CALLBACK HANDLER ------------------------------
 
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    user_id = str(query.from_user.id)
-    first_name = query.from_user.first_name
-
-    # === Скасування замовлення (якщо передумав) ===
-    if query.data == "cancel_order":
-        context.user_data.clear()
-        await query.answer("Замовлення скасовано", show_alert=True)
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-        await query.message.reply_text("Головне меню. Обери дію:", reply_markup=get_main_keyboard())
+    if query is None:
         return
 
-    # === Кнопка "Купити" (додає в кошик) ===
-    if query.data.startswith("buy_"):
-        deal_id = int(query.data.replace("buy_", ""))
-        
+    await query.answer()
+    user_id = str(query.from_user.id)
+    first_name = query.from_user.first_name or "Покупець"
+    username = query.from_user.username or "немає"
+    data = query.data or ""
+
+    if data == "cancel_order":
+        context.user_data.clear()
+        await safe_delete_message(query.message)
+        await query.message.reply_text(
+            "Головне меню. Обери дію:", reply_markup=get_main_keyboard()
+        )
+        return
+
+    # Додавання товару в кошик
+    if data.startswith("buy_"):
+        try:
+            deal_id = int(data.removeprefix("buy_"))
+        except ValueError:
+            await query.answer("Некоректний товар", show_alert=True)
+            return
+
         async with async_session() as session:
-            existing = await session.execute(
-                select(CartItem).where(CartItem.user_id == user_id, CartItem.deal_id == deal_id)
+            deal_result = await session.execute(
+                select(Deal.id).where(
+                    Deal.id == deal_id, Deal.status == DealStatus.published
+                )
             )
-            if existing.scalars().first():
-                await query.answer("Цей товар вже у кошику!", show_alert=True)
+            if deal_result.scalar_one_or_none() is None:
+                await query.answer("Ця акція вже недоступна.", show_alert=True)
                 return
 
-            new_item = CartItem(user_id=user_id, deal_id=deal_id)
-            session.add(new_item)
+            existing = await session.execute(
+                select(CartItem).where(
+                    CartItem.user_id == user_id, CartItem.deal_id == deal_id
+                )
+            )
+            if existing.scalars().first():
+                await query.answer("Цей товар уже є у кошику!", show_alert=True)
+                return
+
+            session.add(CartItem(user_id=user_id, deal_id=deal_id))
             await session.commit()
 
         await query.answer("✅ Товар додано в кошик!", show_alert=True)
         return
 
-    await query.answer()
+    if data == "back_to_menu":
+        await query.edit_message_text(
+            "Головне меню. Обери дію:", reply_markup=get_main_keyboard()
+        )
+        return
 
-    # 1. Повернення в головне меню
-    if query.data == "back_to_menu":
-        await query.edit_message_text("Головне меню. Обери дію:", reply_markup=get_main_keyboard())
-
-    # 2. Гарячі ціни
-    elif query.data == "hot_deals":
+    # Гарячі ціни
+    if data == "hot_deals":
         async with async_session() as session:
             result = await session.execute(
-                select(Deal).options(selectinload(Deal.product)).where(Deal.status == DealStatus.published)
+                select(Deal)
+                .options(selectinload(Deal.product))
+                .where(Deal.status == DealStatus.published)
+                .order_by(Deal.id.desc())
             )
             deals = result.scalars().all()
 
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-
+        await safe_delete_message(query.message)
         if not deals:
-            await query.message.reply_text("🔥 Наразі гарячих цін немає. Заходь пізніше!", reply_markup=get_back_keyboard())
-        else:
-            await query.message.reply_text("🔥 **Гарячі ціни:**", parse_mode="Markdown")
-            for deal in deals:
-                await send_deal(query, deal)
-            await query.message.reply_text("Обери дію:", reply_markup=get_back_keyboard())
+            await query.message.reply_text(
+                "🔥 Наразі гарячих цін немає. Заходь пізніше!",
+                reply_markup=get_back_keyboard(),
+            )
+            return
 
-    # 3. Категорії
-    elif query.data == "categories":
-        await query.edit_message_text("📂 Обери категорію:", reply_markup=get_categories_keyboard())
+        await query.message.reply_text("🔥 <b>Гарячі ціни:</b>", parse_mode=ParseMode.HTML)
+        for deal in deals:
+            await send_deal(query, deal)
+        await query.message.reply_text(
+            "Обери наступну дію:", reply_markup=get_back_keyboard()
+        )
+        return
 
-    # 4. Товари в категорії
-    elif query.data.startswith("cat_"):
-        category_name = query.data.replace("cat_", "")
+    # Категорії
+    if data == "categories":
+        await query.edit_message_text(
+            "📂 Обери категорію:", reply_markup=get_categories_keyboard()
+        )
+        return
+
+    # Картки товарів у категорії також мають кнопку «Купити»
+    if data.startswith("cat_"):
+        category = data.removeprefix("cat_")
         async with async_session() as session:
             result = await session.execute(
-                select(Deal).options(selectinload(Deal.product))
+                select(Deal)
+                .options(selectinload(Deal.product))
                 .join(Product)
-                .where(Deal.status == DealStatus.published, Product.category == category_name)
+                .where(
+                    Deal.status == DealStatus.published,
+                    Product.category == category,
+                )
+                .order_by(Deal.id.desc())
             )
             deals = result.scalars().all()
 
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-
+        await safe_delete_message(query.message)
         if not deals:
-            await query.message.reply_text(f"У категорії '{category_name}' поки немає акцій.", reply_markup=get_back_keyboard())
-        else:
-            await query.message.reply_text(f"📂 **{category_name}:**", parse_mode="Markdown")
-            for deal in deals:
-                await send_deal(query, deal)
-            await query.message.reply_text("Обери дію:", reply_markup=get_back_keyboard())
+            await query.message.reply_text(
+                f"У категорії «{escape(category)}» поки немає акцій.",
+                parse_mode=ParseMode.HTML,
+                reply_markup=get_back_keyboard(),
+            )
+            return
 
-    # 5. Кошик
-    elif query.data == "cart":
+        await query.message.reply_text(
+            f"📂 <b>{escape(category)}:</b>", parse_mode=ParseMode.HTML
+        )
+        for deal in deals:
+            await send_deal(query, deal)
+        await query.message.reply_text(
+            "Обери наступну дію:", reply_markup=get_back_keyboard()
+        )
+        return
+
+    # Кошик
+    if data == "cart":
         async with async_session() as session:
             result = await session.execute(
-                select(CartItem).options(selectinload(CartItem.deal).selectinload(Deal.product))
+                select(CartItem)
+                .options(selectinload(CartItem.deal).selectinload(Deal.product))
                 .where(CartItem.user_id == user_id)
             )
             cart_items = result.scalars().all()
 
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
+        await safe_delete_message(query.message)
+        available = [
+            item for item in cart_items
+            if item.deal and item.deal.status == DealStatus.published
+        ]
+        if not available:
+            await query.message.reply_text(
+                "🛒 Ваш кошик порожній.", reply_markup=get_back_keyboard()
+            )
+            return
 
-        if not cart_items:
-            await query.message.reply_text("🛒 Ваш кошик порожній.", reply_markup=get_back_keyboard())
-        else:
-            total = sum(item.deal.new_price for item in cart_items)
-            text = "🛒 **Ваш кошик:**\n\n"
-            for item in cart_items:
-                text += f"• {item.deal.product.name} — {item.deal.new_price} грн\n"
-            text += f"\n💰 **Разом: {total} грн**"
+        total = sum(item.deal.new_price for item in available)
+        lines = ["🛒 <b>Ваш кошик:</b>\n"]
+        for item in available:
+            name = escape(item.deal.product.name if item.deal.product else "Товар")
+            lines.append(f"• {name} — {escape(str(item.deal.new_price))} грн")
+        lines.append(f"\n💰 <b>Разом: {escape(str(total))} грн</b>")
 
-            keyboard = [
-                [InlineKeyboardButton("✅ Оформити замовлення", callback_data="checkout")],
-                [InlineKeyboardButton("🗑 Очистити кошик", callback_data="clear_cart")],
-                [InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")],
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ Оформити замовлення", callback_data="checkout")],
+            [InlineKeyboardButton("🗑 Очистити кошик", callback_data="clear_cart")],
+            [InlineKeyboardButton("⬅️ Назад", callback_data="back_to_menu")],
+        ])
+        await query.message.reply_text(
+            "\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+
+    # Оформлення замовлення
+    if data == "checkout":
+        async with async_session() as session:
+            result = await session.execute(
+                select(CartItem)
+                .options(selectinload(CartItem.deal).selectinload(Deal.product))
+                .where(CartItem.user_id == user_id)
+            )
+            cart_items = result.scalars().all()
+            available = [
+                item for item in cart_items
+                if item.deal
+                and item.deal.status == DealStatus.published
+                and item.deal.product
             ]
-            await query.message.reply_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
 
-    # 6. Оформити замовлення (АВТОМАТИЧНО!)
-    elif query.data == "checkout":
-        async with async_session() as session:
-            result = await session.execute(
-                select(CartItem).options(selectinload(CartItem.deal).selectinload(Deal.product))
-                .where(CartItem.user_id == user_id)
-            )
-            cart_items = result.scalars().all()
-
-            if not cart_items:
-                await query.message.reply_text("🛒 Ваш кошик порожній.", reply_markup=get_back_keyboard())
+            if not available:
+                await query.message.reply_text(
+                    "🛒 У кошику немає доступних товарів.",
+                    reply_markup=get_back_keyboard(),
+                )
                 return
 
-            total = sum(item.deal.new_price for item in cart_items)
+            total = sum(item.deal.new_price for item in available)
             order = Order(
                 customer_name=first_name,
-                customer_phone="не вказано (напишіть менеджеру)",
+                customer_phone="не вказано (потрібно зв'язатися з покупцем)",
                 telegram_user_id=user_id,
                 total_amount=total,
-                status=OrderStatus.pending
+                status=OrderStatus.pending,
             )
             session.add(order)
             await session.flush()
+            order_id = order.id
 
-            order_details = ""
-            for item in cart_items:
-                order_item = OrderItem(
-                    order_id=order.id,
-                    product_name=item.deal.product.name,
+            order_lines = []
+            for item in available:
+                product_name = item.deal.product.name
+                price = item.deal.new_price
+                session.add(OrderItem(
+                    order_id=order_id,
+                    product_name=product_name,
                     quantity=1,
-                    price=item.deal.new_price
+                    price=price,
+                ))
+                order_lines.append(
+                    f"• {escape(product_name)} — {escape(str(price))} грн"
                 )
-                session.add(order_item)
-                order_details += f"• {item.deal.product.name} — {item.deal.new_price} грн\n"
 
-            await session.commit()
-            await session.execute(delete(CartItem).where(CartItem.user_id == user_id))
-            await session.commit()
-
-        # Відправляємо адміну
-        if ADMIN_CHAT_ID:
-            admin_text = (
-                f"🚨 **НОВЕ ЗАМОВЛЕННЯ №{order.id}**\n\n"
-                f"👤 Покупець: {first_name} (@{query.from_user.username or 'немає'})\n"
-                f"📞 Телефон: {order.customer_phone}\n\n"
-                f"🛒 Товари:\n{order_details}\n"
-                f"💰 **Разом: {total} грн**\n\n"
-                f"Статус: очікує підтвердження."
+            # Замовлення і очищення кошика — одна транзакція.
+            await session.execute(
+                delete(CartItem).where(CartItem.user_id == user_id)
             )
-            try:
-                await context.bot.send_message(chat_id=ADMIN_CHAT_ID, text=admin_text, parse_mode="Markdown")
-            except Exception as e:
-                print(f"Помилка відправки адміну: {e}")
+            await session.commit()
 
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-        await query.message.reply_text(
-            f"✅ Дякуємо, {first_name}! Ваше замовлення №{order.id} отримано.\n"
-            f"Воно очікує підтвердження менеджером. Ми повідомимо вас про результат.",
-            reply_markup=get_back_keyboard()
+        admin_text = (
+            f"🚨 <b>НОВЕ ЗАМОВЛЕННЯ №{order_id}</b>\n\n"
+            f"👤 Покупець: {escape(first_name)} (@{escape(username)})\n"
+            f"🆔 Telegram ID: <code>{escape(user_id)}</code>\n"
+            "📞 Телефон: не вказано\n\n"
+            "<b>Товари:</b>\n" + "\n".join(order_lines)
+            + f"\n\n💰 <b>Разом: {escape(str(total))} грн</b>\n"
+            "Статус: очікує підтвердження."
         )
+        await notify_admin(context, admin_text)
 
-    # 7. Очистити кошик
-    elif query.data == "clear_cart":
+        await safe_delete_message(query.message)
+        await query.message.reply_text(
+            f"✅ Дякуємо, {escape(first_name)}!\n"
+            f"Ваше замовлення №{order_id} отримано.\n"
+            "Воно очікує підтвердження менеджером. "
+            "Ми повідомимо вас про зміну статусу.",
+            parse_mode=ParseMode.HTML,
+            reply_markup=get_back_keyboard(),
+        )
+        return
+
+    # Очищення кошика
+    if data == "clear_cart":
         async with async_session() as session:
             await session.execute(delete(CartItem).where(CartItem.user_id == user_id))
             await session.commit()
-        await query.edit_message_text("🗑 Кошик очищено.", reply_markup=get_back_keyboard())
-
-    # 8. Підписка
-    elif query.data == "subscribe":
         await query.edit_message_text(
-            "🔔 Ви підписалися на знижки! Тепер будете отримувати сповіщення.",
-            reply_markup=get_back_keyboard()
+            "🗑 Кошик очищено.", reply_markup=get_back_keyboard()
+        )
+        return
+
+    # Підписка збережена в таблиці subscribers
+    if data == "subscribe":
+        try:
+            was_active = await save_subscription(user_id)
+        except Exception:
+            logger.exception("Не вдалося зберегти підписку для Telegram ID %s", user_id)
+            await query.edit_message_text(
+                "Не вдалося зберегти підписку. Спробуй пізніше.",
+                reply_markup=get_back_keyboard(),
+            )
+            return
+
+        message = (
+            "🔔 Ви вже підписані на знижки!"
+            if was_active
+            else "🔔 Ви успішно підписалися на знижки! "
+                 "Тепер зможемо надсилати вам повідомлення про нові акції."
+        )
+        await query.edit_message_text(message, reply_markup=get_back_keyboard())
+        return
+
+    await query.answer("Невідома команда. Відкрийте головне меню.", show_alert=True)
+
+
+# ------------------------------ ЗАПУСК ------------------------------
+
+def main():
+    if not TOKEN:
+        raise RuntimeError(
+            "Не знайдено TELEGRAM_BOT_TOKEN. Перевір змінні середовища та .env."
         )
 
-# ================= ЗАПУСК =================
-def main():
-    app = Application.builder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CallbackQueryHandler(button_handler))
-    app.run_polling()
+    application = Application.builder().token(TOKEN).build()
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CallbackQueryHandler(button_handler))
+
+    logger.info("Star Deals bot запускається")
+    application.run_polling()
+
 
 if __name__ == "__main__":
     main()
