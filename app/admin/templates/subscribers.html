@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Star Deals - Підписники</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: sans-serif;
+            background: #121212;
+            color: white;
+            padding: 20px;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+        }
+
+        .nav {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .nav a {
+            color: #ff9800;
+            text-decoration: none;
+            font-weight: bold;
+            padding: 10px 20px;
+            border-radius: 6px;
+            background: #2c2c2c;
+            transition: 0.3s;
+        }
+
+        .nav a:hover {
+            background: #ff9800;
+            color: black;
+        }
+
+        h1 {
+            color: #ff9800;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .card {
+            background: #1e1e1e;
+            border-radius: 12px;
+            padding: 30px;
+            width: 280px;
+            text-align: center;
+        }
+
+        .card h2 {
+            color: #aaa;
+            font-size: 17px;
+            font-weight: normal;
+            margin-top: 0;
+        }
+
+        .number {
+            color: #ff9800;
+            font-size: 42px;
+            font-weight: bold;
+            margin: 15px 0 0;
+        }
+
+        .description {
+            color: #888;
+            text-align: center;
+            margin-top: 30px;
+            font-size: 14px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 15px;
+            }
+
+            .nav {
+                gap: 8px;
+            }
+
+            .nav a {
+                padding: 10px 12px;
+                font-size: 14px;
+            }
+
+            .card {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+
+        <div class="nav">
+            <a href="/admin">← Назад до акцій</a>
+            <a href="/admin/orders">Замовлення</a>
+        </div>
+
+        <h1>Підписники Star Deals</h1>
+
+        <div class="stats">
+
+            <div class="card">
+                <h2>Усього підписників</h2>
+                <p class="number">{{ total_subscribers }}</p>
+            </div>
+
+            <div class="card">
+                <h2>Активні підписники</h2>
+                <p class="number">{{ active_subscribers }}</p>
+            </div>
+
+        </div>
+
+        <p class="description">
+            Тут відображається статистика користувачів,
+            які підписалися на оновлення Star Deals.
+        </p>
+
+    </div>
+</body>
+</html>

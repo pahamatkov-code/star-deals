@@ -1,3 +1,4 @@
+
 import logging
 import os
 import secrets
@@ -8,7 +9,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from telegram import Bot
@@ -17,7 +18,7 @@ from telegram.error import TelegramError
 from app.database import get_db
 from app.models import (
     Product, Deal, Store, DealStatus, CartItem,
-    Order, OrderItem, OrderStatus,
+    Order, OrderItem, OrderStatus, Subscriber,
 )
 
 load_dotenv()
@@ -66,8 +67,10 @@ async def require_admin(
     )
 
     if not (username_ok and password_ok):
-        logger.warning("Невдала спроба входу в адмінку з логіном %r",
-                       credentials.username[:80])
+        logger.warning(
+            "Невдала спроба входу в адмінку з логіном %r",
+            credentials.username[:80],
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неправильний логін або пароль",
@@ -145,18 +148,25 @@ async def notify_customer(
         logger.info("Покупця сповіщено про замовлення №%s", order_id)
         return True
     except TelegramError:
-        logger.exception("Telegram не доставив повідомлення для замовлення №%s",
-                         order_id)
+        logger.exception(
+            "Telegram не доставив повідомлення для замовлення №%s",
+            order_id,
+        )
         return False
     except Exception:
-        logger.exception("Помилка сповіщення покупця для замовлення №%s",
-                         order_id)
+        logger.exception(
+            "Помилка сповіщення покупця для замовлення №%s",
+            order_id,
+        )
         return False
     finally:
         try:
             await bot.shutdown()
         except Exception:
-            logger.debug("Помилка закриття Telegram Bot session", exc_info=True)
+            logger.debug(
+                "Помилка закриття Telegram Bot session",
+                exc_info=True,
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -199,9 +209,15 @@ async def add_deal(
     image_url = image_url.strip() or None
 
     if not title:
-        raise HTTPException(status_code=400, detail="Назва товару обов'язкова")
+        raise HTTPException(
+            status_code=400,
+            detail="Назва товару обов'язкова",
+        )
     if old_price <= 0 or new_price <= 0:
-        raise HTTPException(status_code=400, detail="Ціни мають бути більшими за нуль")
+        raise HTTPException(
+            status_code=400,
+            detail="Ціни мають бути більшими за нуль",
+        )
     if new_price > old_price:
         raise HTTPException(
             status_code=400,
@@ -269,7 +285,9 @@ async def delete_deal(
     try:
         deal = await db.get(Deal, deal_id)
         if deal is not None:
-            await db.execute(delete(CartItem).where(CartItem.deal_id == deal_id))
+            await db.execute(
+                delete(CartItem).where(CartItem.deal_id == deal_id)
+            )
             await db.delete(deal)
             await db.commit()
     except Exception:
@@ -319,7 +337,10 @@ async def admin_order_detail(
     order = result.scalars().first()
 
     if order is None:
-        return RedirectResponse(url="/admin/orders", status_code=303)
+        return RedirectResponse(
+            url="/admin/orders",
+            status_code=303,
+        )
 
     return templates.TemplateResponse(
         request=request,
@@ -340,18 +361,34 @@ async def change_order_status(
 ):
     order = await db.get(Order, order_id)
     if order is None:
-        return RedirectResponse(url="/admin/orders", status_code=303)
+        return RedirectResponse(
+            url="/admin/orders",
+            status_code=303,
+        )
 
     try:
         new_status = OrderStatus(status)
     except ValueError:
-        logger.warning("Невідомий статус %r для замовлення №%s", status, order_id)
-        return RedirectResponse(url=f"/admin/orders/{order_id}", status_code=303)
+        logger.warning(
+            "Невідомий статус %r для замовлення №%s",
+            status,
+            order_id,
+        )
+        return RedirectResponse(
+            url=f"/admin/orders/{order_id}",
+            status_code=303,
+        )
 
     allowed = ALLOWED_STATUS_TRANSITIONS.get(order.status, set())
     if new_status not in allowed:
-        logger.info("Заборонений перехід статусу для замовлення №%s", order_id)
-        return RedirectResponse(url=f"/admin/orders/{order_id}", status_code=303)
+        logger.info(
+            "Заборонений перехід статусу для замовлення №%s",
+            order_id,
+        )
+        return RedirectResponse(
+            url=f"/admin/orders/{order_id}",
+            status_code=303,
+        )
 
     telegram_user_id = order.telegram_user_id
     try:
@@ -359,13 +396,19 @@ async def change_order_status(
         await db.commit()
     except Exception:
         await db.rollback()
-        logger.exception("Не вдалося змінити статус замовлення №%s", order_id)
+        logger.exception(
+            "Не вдалося змінити статус замовлення №%s",
+            order_id,
+        )
         raise
 
     # Telegram викликається після commit. Його збій не відкочує статус у БД.
     await notify_customer(order_id, telegram_user_id, new_status)
 
-    return RedirectResponse(url=f"/admin/orders/{order_id}", status_code=303)
+    return RedirectResponse(
+        url=f"/admin/orders/{order_id}",
+        status_code=303,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -387,7 +430,42 @@ async def delete_order(
             await db.commit()
     except Exception:
         await db.rollback()
-        logger.exception("Не вдалося видалити замовлення №%s", order_id)
+        logger.exception(
+            "Не вдалося видалити замовлення №%s",
+            order_id,
+        )
         raise
 
-    return RedirectResponse(url="/admin/orders", status_code=303)
+    return RedirectResponse(
+        url="/admin/orders",
+        status_code=303,
+    )
+
+
+# ---------------------------------------------------------------------------
+# ПІДПИСНИКИ
+# ---------------------------------------------------------------------------
+
+@router.get("/admin/subscribers", response_class=HTMLResponse)
+async def subscribers_page(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    total_subscribers = await db.scalar(
+        select(func.count()).select_from(Subscriber)
+    )
+
+    active_subscribers = await db.scalar(
+        select(func.count())
+        .select_from(Subscriber)
+        .where(Subscriber.is_active.is_(True))
+    )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="subscribers.html",
+        context={
+            "total_subscribers": total_subscribers or 0,
+            "active_subscribers": active_subscribers or 0,
+        },
+    )
