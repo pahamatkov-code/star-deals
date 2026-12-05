@@ -11,7 +11,7 @@
         .nav a.active { background: #ff9800; color: black; }
         .content { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; width: 100%; }
         .card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 400px; }
-        .table-card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 600px; }
+        .table-card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 600px; margin-bottom: 20px; }
         h1 { color: #ff9800; text-align: center; margin-top: 0;}
         h2 { color: #ff9800; margin-top: 0;}
         input, select, button { width: 100%; padding: 10px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; }
@@ -29,10 +29,10 @@
 <body>
     <!-- НАВІГАЦІЯ -->
     <div class="nav">
-    <a href="/admin" class="active">Акції</a>
-    <a href="/admin/orders">Замовлення</a>
-    <a href="/admin/subscribers">Підписники</a>
-</div>
+        <a href="/admin" class="active">Акції</a>
+        <a href="/admin/orders">Замовлення</a>
+        <a href="/admin/subscribers">Підписники</a>
+    </div>
 
     <div class="content">
         <!-- ЛІВА КАРТКА: ДОДАТИ АКЦІЮ -->
@@ -63,7 +63,7 @@
         <!-- ПРАВА КАРТКА: АКТИВНІ АКЦІЇ -->
         <div class="table-card">
             <h2>Активні акції</h2>
-            {% if deals %}
+            {% if active_deals %}
             <table>
                 <thead>
                     <tr>
@@ -74,7 +74,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for deal in deals %}
+                    {% for deal in active_deals %}
                     <tr>
                         <td>{{ deal.product.name }}</td>
                         <td>{{ deal.new_price }} грн</td>
@@ -89,9 +89,42 @@
                 </tbody>
             </table>
             {% else %}
-            <p style="color: #888;">Поки що немає жодної акції. Додайте першу зліва.</p>
+            <p style="color: #888;">Поки що немає жодної активної акції.</p>
             {% endif %}
         </div>
+    </div>
+
+    <!-- ЗАВЕРШЕНІ АКЦІЇ (ОКРЕМА ТАБЛИЦЯ) -->
+    <div class="table-card" style="width: 100%; max-width: 1000px;">
+        <h2>Завершені акції</h2>
+        {% if expired_deals %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Ціна</th>
+                    <th>Діє до</th>
+                    <th>Дія</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for deal in expired_deals %}
+                <tr>
+                    <td>{{ deal.product.name }}</td>
+                    <td>{{ deal.new_price }} грн</td>
+                    <td>{{ deal.expires_at.strftime('%d.%m.%Y') }}</td>
+                    <td>
+                        <form action="/admin/delete_deal/{{ deal.id }}" method="post" style="margin:0;">
+                            <button type="submit" class="delete-btn" onclick="return confirm('Видалити цю акцію?')">Видалити</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p style="color: #888;">Поки що немає завершених акцій.</p>
+        {% endif %}
     </div>
 </body>
 </html>
