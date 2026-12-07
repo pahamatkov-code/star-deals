@@ -4,26 +4,140 @@
     <meta charset="UTF-8">
     <title>Star Deals - Адмінка</title>
     <style>
-        body { font-family: sans-serif; background: #121212; color: white; padding: 20px; display: flex; flex-direction: column; align-items: center; }
-        .nav { display: flex; gap: 20px; margin-bottom: 20px; }
-        .nav a { color: #ff9800; text-decoration: none; font-weight: bold; padding: 10px 20px; border-radius: 6px; background: #2c2c2c; transition: 0.3s; }
-        .nav a:hover { background: #ff9800; color: black; }
-        .nav a.active { background: #ff9800; color: black; }
-        .content { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; width: 100%; }
-        .card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 400px; }
-        .table-card { background: #1e1e1e; padding: 30px; border-radius: 12px; width: 600px; margin-bottom: 20px; }
-        h1 { color: #ff9800; text-align: center; margin-top: 0;}
-        h2 { color: #ff9800; margin-top: 0;}
-        input, select, button { width: 100%; padding: 10px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; }
-        input, select { background: #2c2c2c; color: white; }
-        button { background: #ff9800; color: black; font-weight: bold; cursor: pointer; transition: 0.3s;}
-        button:hover { background: #e68a00; }
-        label { color: #aaa; font-size: 12px; margin-left: 5px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #333; font-size: 14px;}
-        th { color: #ff9800; }
-        .delete-btn { background: #f44336; color: white; padding: 5px 10px; width: auto; margin: 0;}
-        .delete-btn:hover { background: #d32f2f; }
+        body {
+            font-family: sans-serif;
+            background: #121212;
+            color: white;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .nav {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .nav a {
+            color: #ff9800;
+            text-decoration: none;
+            font-weight: bold;
+            padding: 10px 20px;
+            border-radius: 6px;
+            background: #2c2c2c;
+            transition: 0.3s;
+        }
+        .nav a:hover {
+            background: #ff9800;
+            color: black;
+        }
+        .nav a.active {
+            background: #ff9800;
+            color: black;
+        }
+
+        /* СІТКА */
+        .admin-grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+            max-width: 1100px;
+            width: 100%;
+            align-items: start;
+        }
+        .finished {
+            grid-column: 1 / -1;
+        }
+        @media (max-width: 800px) {
+            .admin-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 12px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .table-card {
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 12px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        h1 {
+            color: #ff9800;
+            text-align: center;
+            margin-top: 0;
+        }
+        h2 {
+            color: #ff9800;
+            margin-top: 0;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 6px;
+            border: none;
+            box-sizing: border-box;
+        }
+        input, select {
+            background: #2c2c2c;
+            color: white;
+        }
+        button {
+            background: #ff9800;
+            color: black;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover {
+            background: #e68a00;
+        }
+        label {
+            color: #aaa;
+            font-size: 12px;
+            margin-left: 5px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        th, td {
+            text-align: left;
+            padding: 10px;
+            border-bottom: 1px solid #333;
+            font-size: 14px;
+        }
+        th {
+            color: #ff9800;
+        }
+        .delete-btn {
+            background: #f44336;
+            color: white;
+            padding: 5px 10px;
+            width: auto;
+            margin: 0;
+        }
+        .delete-btn:hover {
+            background: #d32f2f;
+        }
+        .extend-btn {
+            background: #4caf50;
+            color: white;
+            padding: 5px 10px;
+            width: auto;
+            margin: 0;
+        }
+        .extend-btn:hover {
+            background: #388e3c;
+        }
     </style>
 </head>
 <body>
@@ -34,7 +148,8 @@
         <a href="/admin/subscribers">Підписники</a>
     </div>
 
-    <div class="content">
+    <!-- СІТКА -->
+    <div class="admin-grid">
         <!-- ЛІВА КАРТКА: ДОДАТИ АКЦІЮ -->
         <div class="card">
             <h1>Додати акцію</h1>
@@ -92,39 +207,42 @@
             <p style="color: #888;">Поки що немає жодної активної акції.</p>
             {% endif %}
         </div>
-    </div>
 
-    <!-- ЗАВЕРШЕНІ АКЦІЇ (ОКРЕМА ТАБЛИЦЯ) -->
-    <div class="table-card" style="width: 100%; max-width: 1000px;">
-        <h2>Завершені акції</h2>
-        {% if expired_deals %}
-        <table>
-            <thead>
-                <tr>
-                    <th>Товар</th>
-                    <th>Ціна</th>
-                    <th>Діє до</th>
-                    <th>Дія</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for deal in expired_deals %}
-                <tr>
-                    <td>{{ deal.product.name }}</td>
-                    <td>{{ deal.new_price }} грн</td>
-                    <td>{{ deal.expires_at.strftime('%d.%m.%Y') }}</td>
-                    <td>
-                        <form action="/admin/delete_deal/{{ deal.id }}" method="post" style="margin:0;">
-                            <button type="submit" class="delete-btn" onclick="return confirm('Видалити цю акцію?')">Видалити</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p style="color: #888;">Поки що немає завершених акцій.</p>
-        {% endif %}
+        <!-- ЗАВЕРШЕНІ АКЦІЇ (НА ВСЮ ШИРИНУ) -->
+        <div class="table-card finished">
+            <h2>Завершені акції</h2>
+            {% if expired_deals %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Товар</th>
+                        <th>Ціна</th>
+                        <th>Діє до</th>
+                        <th>Дія</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for deal in expired_deals %}
+                    <tr>
+                        <td>{{ deal.product.name }}</td>
+                        <td>{{ deal.new_price }} грн</td>
+                        <td>{{ deal.expires_at.strftime('%d.%m.%Y') }}</td>
+                        <td>
+                            <form action="/admin/delete_deal/{{ deal.id }}" method="post" style="margin:0; display:inline-block;">
+                                <button type="submit" class="delete-btn" onclick="return confirm('Видалити цю акцію?')">Видалити</button>
+                            </form>
+                            <form action="/admin/extend_deal/{{ deal.id }}" method="post" style="margin:0; display:inline-block;">
+                                <button type="submit" class="extend-btn" onclick="return confirm('Продовжити цю акцію на 7 днів?')">Продовжити</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p style="color: #888;">Поки що немає завершених акцій.</p>
+            {% endif %}
+        </div>
     </div>
 </body>
 </html>

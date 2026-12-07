@@ -251,6 +251,24 @@ async def delete_deal(deal_id: int, db: AsyncSession = Depends(get_db)):
 
 
 # ---------------------------------------------------------------------------
+# ПРОДОВЖЕННЯ АКЦІЇ
+# ---------------------------------------------------------------------------
+
+@router.post("/admin/extend_deal/{deal_id}")
+async def extend_deal(deal_id: int, db: AsyncSession = Depends(get_db)):
+    try:
+        deal = await db.get(Deal, deal_id)
+        if deal is not None:
+            deal.expires_at = utc_now() + timedelta(days=7)
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("Не вдалося продовжити акцію id=%s", deal_id)
+        raise
+    return RedirectResponse(url="/admin", status_code=303)
+
+
+# ---------------------------------------------------------------------------
 # СПИСОК ЗАМОВЛЕНЬ
 # ---------------------------------------------------------------------------
 
